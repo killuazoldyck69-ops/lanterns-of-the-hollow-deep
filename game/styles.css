@@ -221,3 +221,212 @@ h1.title {
   .log { display: none; } .hero { display: none; }
   .card { width: 128px; height: 188px; } h1.title { font-size: 42px; }
 }
+
+/* ---------- polish: motion, feedback, accessibility, responsive ---------- */
+:root { --focus: #7ee7ff; }
+body { font-family: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Times New Roman', serif; }
+body::after { /* drifting deep-water glow + rising motes */
+  content: ''; position: fixed; inset: -20%; pointer-events: none; z-index: 0; opacity: .4;
+  background:
+    radial-gradient(40% 26% at 18% 82%, rgba(57,208,196,.16), transparent 70%),
+    radial-gradient(36% 24% at 84% 16%, rgba(255,180,84,.16), transparent 70%),
+    radial-gradient(2px 2px at 24% 36%, rgba(255,233,176,.8) 50%, transparent 51%),
+    radial-gradient(1.6px 1.6px at 68% 58%, rgba(191,239,255,.8) 50%, transparent 51%),
+    radial-gradient(1.8px 1.8px at 88% 42%, rgba(255,233,176,.7) 50%, transparent 51%);
+  animation: mistDrift 28s ease-in-out infinite alternate;
+}
+@keyframes mistDrift { from { transform: translate(-2%, 1%) scale(1); } to { transform: translate(2%, -1.5%) scale(1.06); } }
+#app { position: relative; z-index: 1; }
+#app.screen-enter { animation: screenIn .38s ease both; }
+@keyframes screenIn { from { opacity: 0; transform: translateY(14px); } }
+body.danger::before {
+  content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 30;
+  box-shadow: inset 0 0 90px rgba(200,30,30,.5); animation: dangerPulse 1.6s ease-in-out infinite;
+}
+@keyframes dangerPulse { 50% { box-shadow: inset 0 0 130px rgba(220,40,40,.75); } }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 8px; }
+.bigbtn, .ghostbtn, .iconbtn, .choicebtn, .pile { position: relative; overflow: hidden; transition: transform .14s ease, border-color .14s ease, filter .14s ease, box-shadow .14s ease; }
+.bigbtn::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(115deg, transparent 32%, rgba(255,255,255,.5) 50%, transparent 68%);
+  transform: translateX(-130%); transition: transform .55s ease;
+}
+.bigbtn:hover::after, .bigbtn:focus-visible::after { transform: translateX(130%); }
+.bigbtn:disabled { filter: grayscale(.65) brightness(.8); cursor: wait; transform: none; }
+.ghostbtn:hover, .iconbtn:hover, .pile:hover { transform: translateY(-1px); }
+.choicebtn:hover, .choicebtn:focus-visible { transform: translateY(-4px); box-shadow: 0 14px 30px rgba(0,0,0,.5), 0 0 0 1px var(--gold); }
+.choicebtn:active, .iconbtn:active, .pile:active { transform: translateY(1px) scale(.985); }
+.volume { display: inline-flex; align-items: center; gap: 6px; color: var(--gold); font-size: 15px; }
+.volume input[type="range"] { width: 80px; accent-color: #f59b23; cursor: pointer; }
+.hpwrap.low .stat { color: #ff9a8a; animation: pulseHp .9s infinite; }
+@keyframes pulseHp { 50% { text-shadow: 0 0 14px rgba(255,70,60,.95); } }
+.hpfill { background: linear-gradient(90deg, #c62f3b, #ff6b5e, #ffb347); background-size: 200% 100%; }
+.foehp.low .fill { animation: pulseHp .9s infinite; }
+.relic { transition: transform .16s ease, box-shadow .16s ease; }
+.relic:hover, .relic:focus-visible { transform: translateY(-3px) scale(1.12); box-shadow: 0 0 16px rgba(255,200,87,.85); }
+.lanterns { animation: lanternSway 3.2s ease-in-out infinite; display: inline-block; }
+@keyframes lanternSway { 50% { transform: translateY(-6px) rotate(-1.2deg); text-shadow: 0 0 40px rgba(255,190,80,1); } }
+.titlewrap .bigbtn { animation: ctaGlow 2s ease-in-out infinite; }
+@keyframes ctaGlow { 50% { box-shadow: 0 6px 0 #9a4a12, 0 0 34px rgba(255,170,60,.75); } }
+/* Map */
+.node { animation: nodeIn .4s ease both; animation-delay: var(--deal, 0ms); transition: transform .16s ease, box-shadow .16s ease; }
+@keyframes nodeIn { from { opacity: 0; scale: .5; } }
+.node.open:hover, .node.open:focus-visible { transform: translate(-50%,-50%) scale(1.18); }
+.node.here { animation: nodeIn .4s ease both, hereGlow 1.8s ease-in-out infinite; }
+@keyframes hereGlow { 50% { box-shadow: 0 0 34px rgba(255,200,87,1); } }
+.mapboard::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(70% 46% at 50% 0%, rgba(255,200,87,.12), transparent 70%);
+}
+/* Combat feedback */
+.foe { transition: transform .16s ease, filter .16s ease; }
+.foe .art { animation: foeIdle 3.4s ease-in-out infinite; }
+.foe:nth-child(2) .art { animation-delay: -1.2s; }
+.foe:nth-child(3) .art { animation-delay: -2.1s; }
+@keyframes foeIdle { 50% { transform: translateY(-6px); } }
+.foe.targetable:hover .art, .foe.targetable:focus-visible .art { filter: drop-shadow(0 0 30px rgba(255,90,60,1)); }
+.foe.drag-target .art { filter: drop-shadow(0 0 20px rgba(126,231,255,.85)); }
+.foe.drag-over { transform: scale(1.05); outline: 3px dashed var(--focus); outline-offset: 4px; border-radius: 16px; }
+.hero .art { animation: heroIdle 3s ease-in-out infinite; }
+@keyframes heroIdle { 50% { transform: translateY(-4px); } }
+.hero.hit .art { animation: shake .38s ease, hitFlash .45s ease; }
+@keyframes hitFlash { 0% { filter: brightness(2.2) saturate(.4); } 100% { filter: none; } }
+.intent { transition: transform .16s ease, box-shadow .16s ease; }
+.foe:hover .intent { transform: scale(1.06); box-shadow: 0 4px 16px rgba(0,0,0,.5); }
+.chip { animation: chipIn .3s ease both; }
+@keyframes chipIn { from { opacity: 0; transform: translateY(5px) scale(.9); } }
+.log div:last-child { animation: logIn .32s ease both; color: var(--ink); }
+@keyframes logIn { from { opacity: 0; transform: translateY(-5px); } }
+.energy .orb { animation: orbGlow 2.2s ease-in-out infinite; transition: filter .2s ease; }
+@keyframes orbGlow { 50% { box-shadow: 0 0 38px rgba(255,170,60,.9); } }
+.energy .orb.spent { filter: grayscale(.8) brightness(.7); animation: none; }
+/* Cards: staggered deal, tilt, shine, rarity glow */
+.hand { perspective: 900px; }
+.card {
+  --rx: 0deg; --ry: 0deg; --lift: 0px; --scale: 1;
+  transform: perspective(720px) rotateX(var(--rx)) rotateY(var(--ry)) translateY(var(--lift)) scale(var(--scale));
+  transition: transform .16s ease, box-shadow .16s ease, filter .16s ease, border-color .16s ease;
+  touch-action: manipulation;
+}
+.card.dealt { animation: dealIn .38s cubic-bezier(.2,.8,.3,1.15) both; animation-delay: var(--deal, 0ms); }
+@keyframes dealIn { from { opacity: 0; translate: 0 34px; rotate: -3deg; } }
+.card:hover, .card:focus-visible { --lift: -16px; --scale: 1.05; z-index: 6; }
+.choices .card:hover, .choices .card:focus-visible { --lift: -11px; --scale: 1.04; border-color: var(--gold); }
+.card.selected { --lift: -24px; --scale: 1.07; }
+.card:active { --scale: 1.015; }
+.card.unplayable:hover { --lift: -5px; --scale: 1.01; }
+.card::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 4;
+  background: radial-gradient(230px circle at var(--mx, 50%) var(--my, 40%), rgba(255,255,255,.34), transparent 62%);
+  opacity: 0; transition: opacity .18s ease;
+}
+.card:hover::before, .card:focus-visible::before, .card.selected::before { opacity: 1; }
+.card.rare { box-shadow: 0 10px 22px rgba(0,0,0,.55), 0 0 20px rgba(255,200,87,.4); animation: dealIn .38s ease both, rareGlow 2.4s ease-in-out infinite; animation-delay: var(--deal, 0ms), 0s; }
+@keyframes rareGlow { 50% { box-shadow: 0 12px 26px rgba(0,0,0,.55), 0 0 34px rgba(255,200,87,.75); } }
+.card .cart { box-shadow: inset 0 0 22px rgba(0,0,0,.45); text-shadow: 0 4px 12px rgba(0,0,0,.6); }
+.denied { animation: deniedShake .34s ease !important; }
+@keyframes deniedShake { 20% { transform: translateX(-6px); } 45% { transform: translateX(6px); } 70% { transform: translateX(-4px); } 90% { transform: translateX(3px); } }
+body.shake #app { animation: screenShake .38s ease; }
+body.shake-big #app { animation: screenShake .48s ease; }
+@keyframes screenShake {
+  20% { transform: translate(-5px, 2px); } 45% { transform: translate(5px, -2px); }
+  70% { transform: translate(-3px, -1px); } 90% { transform: translate(2px, 1px); }
+}
+body.dragging { cursor: grabbing; }
+body.dragging .hand .card { filter: saturate(.75); }
+/* FX layer */
+#fx { overflow: hidden; }
+.particle {
+  position: absolute; width: 8px; height: 8px; margin: -4px; border-radius: 2px;
+  background: radial-gradient(circle at 40% 35%, #fff8e0, #ffd166 70%);
+  box-shadow: 0 0 10px rgba(255,209,102,.9); animation: particleFly .9s cubic-bezier(.17,.67,.35,1) forwards;
+}
+.particle.ember { background: radial-gradient(circle at 40% 35%, #ffe2c4, #ff5a3c 72%); box-shadow: 0 0 10px rgba(255,90,60,.9); }
+.particle.heal { background: radial-gradient(circle at 40% 35%, #eaffea, #57d977 72%); box-shadow: 0 0 10px rgba(87,217,119,.9); border-radius: 50%; }
+.particle.tide { background: radial-gradient(circle at 40% 35%, #e2fbff, #39c2d7 72%); box-shadow: 0 0 10px rgba(57,194,215,.9); border-radius: 50%; }
+@keyframes particleFly {
+  0% { opacity: 1; transform: translate(0,0) rotate(0) scale(1); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--spin)) scale(.35); }
+}
+.floatnum { animation: floatRise 1.2s cubic-bezier(.2,.7,.3,1) forwards; }
+@keyframes floatRise {
+  0% { opacity: 0; transform: translate(-50%,-30%) scale(.6); }
+  18% { opacity: 1; transform: translate(-50%,-55%) scale(1.18); }
+  100% { opacity: 0; transform: translate(-50%,-190%) scale(1); }
+}
+.press-ring {
+  position: absolute; width: 14px; height: 14px; margin: -7px; border-radius: 50%;
+  border: 2px solid rgba(255,233,176,.95); box-shadow: 0 0 14px rgba(255,209,102,.8);
+  animation: pressRing .52s ease-out forwards;
+}
+@keyframes pressRing { to { transform: scale(3.4); opacity: 0; } }
+.banner { text-align: center; width: max-content; max-width: 92vw; }
+.modal { animation: overlayIn .28s ease both; backdrop-filter: blur(3px); }
+.modal .panel { animation: panelIn .38s cubic-bezier(.2,.9,.3,1.2) both; }
+@keyframes overlayIn { from { opacity: 0; } }
+@keyframes panelIn { from { opacity: 0; transform: translateY(20px) scale(.96); } }
+.screenhead h2 { animation: headIn .45s ease both; }
+@keyframes headIn { from { opacity: 0; transform: translateY(-10px); letter-spacing: .12em; } }
+
+@media (max-width: 1100px) {
+  .foes { gap: 26px; }
+  .log { width: 210px; }
+  .hero { left: 4px; width: 150px; }
+  .hero .art svg { height: 140px; }
+  .card { width: 138px; height: 198px; }
+  .volume input[type="range"] { width: 58px; }
+}
+@media (max-width: 900px) {
+  /* Keep hero + log visible on small screens instead of hiding them. */
+  .arena { min-height: 380px; }
+  .hero { display: block; left: 0; bottom: 128px; width: 104px; }
+  .hero .art svg { height: 96px; }
+  .heroname { font-size: 13px; }
+  .log { display: block; right: 0; bottom: 128px; width: 172px; font-size: 11.5px; max-height: 150px; }
+  .foe { width: 150px; }
+  .foe .art, .foe .art svg { height: 128px; }
+  .handbar { flex-wrap: wrap; }
+  .hand { order: 3; flex-basis: 100%; overflow-x: auto; justify-content: flex-start; padding: 20px 4px 4px; }
+  .mapboard { height: 500px; }
+}
+@media (max-width: 620px) {
+  #app { padding: 8px 10px 14px; }
+  .topbar { gap: 9px; padding: 8px 10px; }
+  .brand { font-size: 16px; flex-basis: 100%; }
+  .hpbar { width: 92px; }
+  .stat { font-size: 14px; }
+  h1.title { font-size: 38px; }
+  .subtitle { font-size: 16px; }
+  .foes { gap: 10px; padding-top: 14px; }
+  .foe { width: 31vw; min-width: 104px; }
+  .foe .art, .foe .art svg { height: 96px; }
+  .foename { font-size: 15px; height: 38px; }
+  .foehp { width: 100%; }
+  .intent { font-size: 13px; padding: 2px 8px; }
+  .hero, .log { display: none; }
+  .arena { min-height: 300px; }
+  .floorline { bottom: 40px; }
+  .card { width: 122px; height: 182px; flex: none; }
+  .choices .card { width: 148px; height: 214px; }
+  .choicebtn { width: 100%; }
+  .energy .orb { width: 58px; height: 58px; font-size: 21px; }
+  .endturn { min-width: 112px; margin-left: auto; }
+  .mapboard { height: 460px; }
+  .node { width: 42px; height: 42px; font-size: 20px; }
+  .node.boss { width: 62px; height: 62px; font-size: 32px; }
+  .panel { padding: 20px 16px; }
+  .screenhead h2 { font-size: 30px; }
+  .banner { font-size: 38px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important; scroll-behavior: auto !important;
+  }
+  body::after, .particle, .press-ring { display: none !important; }
+  .card:hover, .card.selected, .choicebtn:hover { transform: none; }
+}
+@media (forced-colors: active) {
+  .card, .bigbtn, .node, .choicebtn { forced-color-adjust: none; }
+  :focus-visible { outline-color: Highlight; }
+}

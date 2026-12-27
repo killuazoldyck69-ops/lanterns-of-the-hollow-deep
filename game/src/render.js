@@ -4,54 +4,68 @@ import { cardView, RELICS } from './cards.js';
 import { enemyArt, heroArt } from './enemies.js';
 import { intentLabel } from './combat.js';
 import { NODE_INFO, reachableFrom } from './map.js';
-import { isMuted } from './audio.js';
+import { isMuted, getVolume } from './audio.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-export function cardHtml(inst, { action = 'card', playable = true, selected = false, keyHint = '' } = {}) {
+export function cardHtml(inst, { action = 'card', playable = true, selected = false, keyHint = '', index = 0 } = {}) {
   const v = cardView(inst);
-  const cls = ['card', v.rarity, playable ? '' : 'unplayable', selected ? 'selected' : ''].join(' ');
-  return `<button class="${cls}" data-action="${action}" data-arg="${inst.uid ?? inst.id}"
+  const cls = ['card', v.rarity, playable ? '' : 'unplayable', selected ? 'selected' : '', 'dealt'].join(' ');
+  const plain = v.html.replace(/<[^>]+>/g, '');
+  return `<button type="button" class="${cls}" data-action="${action}" data-arg="${inst.uid ?? inst.id}"
+      data-rarity="${v.rarity}" style="--deal:${index * 65}ms"
+      ${action === 'card' ? `draggable="${playable}" aria-pressed="${selected}"` : ''}
+      aria-disabled="${!playable}"
+      aria-label="${esc(v.name)}, ${v.type}, cost ${v.cost} energy. ${esc(plain)}${playable ? '' : ' Not enough energy.'}"
       title="${esc(v.name)} — ${esc(v.type)}">
     <span class="cost">${v.cost}</span>
     <span class="cname">${esc(v.name)}</span>
     <span class="cart">${v.icon}</span>
     <span class="ctype">${v.type}${v.exhaust ? ' · Exhaust' : ''}</span>
     <span class="ctext">${v.html}</span>
-    ${keyHint ? `<span class="key">press ${keyHint}</span>` : ''}
+    ${keyHint ? `<span class="key" aria-hidden="true">press ${keyHint}</span>` : ''}
   </button>`;
 }
 
 export function topBar(run) {
   const pct = Math.max(0, Math.round((run.hp / run.maxHp) * 100));
   const relics = run.relics.map((id) =>
-    `<span class="relic" title="${esc(RELICS[id].name)}: ${esc(RELICS[id].text)}">${RELICS[id].icon}</span>`).join('');
+    `<span class="relic" tabindex="0" role="img"
+      aria-label="Relic: ${esc(RELICS[id].name)}. ${esc(RELICS[id].text)}"
+      title="${esc(RELICS[id].name)}: ${esc(RELICS[id].text)}">${RELICS[id].icon}</span>`).join('');
   return `<div class="topbar">
     <span class="brand">🏮 Lanterns of the Hollow Deep</span>
-    <span class="hpwrap"><span class="stat">❤️ <b>${run.hp}/${run.maxHp}</b></span>
-      <span class="hpbar"><span class="hpfill" style="width:${pct}%"></span></span></span>
+    <span class="hpwrap${pct <= 25 ? ' low' : ''}"><span class="stat">❤️ <b>${run.hp}/${run.maxHp}</b></span>
+      <span class="hpbar" role="progressbar" aria-label="Your health" aria-valuemin="0"
+        aria-valuemax="${run.maxHp}" aria-valuenow="${Math.max(0, run.hp)}">
+        <span class="hpfill" style="width:${pct}%"></span></span></span>
     <span class="stat">🪙 <b>${run.gold}</b> gold</span>
     <span class="stat">🗺️ Floor <b>${Math.min(run.floor + 1, 9)}/9</b></span>
-    <button class="iconbtn" data-action="deck">🂠 Deck (${run.deck.length})</button>
+    <button class="iconbtn" data-action="deck" aria-label="View your deck, ${run.deck.length} cards">🂠 Deck (${run.deck.length})</button>
     <span class="relics">${relics}</span>
-    <button class="iconbtn" data-action="mute" title="Sound on/off">${isMuted() ? '🔇' : '🔊'}</button>
+    <label class="volume" title="Sound volume">♪
+      <input type="range" data-volume min="0" max="100" step="5"
+        value="${Math.round(getVolume() * 100)}" aria-label="Sound volume">
+    </label>
+    <button class="iconbtn" data-action="mute" aria-pressed="${isMuted()}"
+      aria-label="${isMuted() ? 'Unmute sound' : 'Mute sound'} (M)" title="Sound on/off (M)">${isMuted() ? '🔇' : '🔊'}</button>
   </div>`;
 }
 
 export function titleScreen(seed) {
   return `<div class="titlewrap">
-    <div class="lanterns">🏮 🕯️ 🏮</div>
+    <div class="lanterns" aria-hidden="true">🏮 🕯️ 🏮</div>
     <h1 class="title">Lanterns of<br>the Hollow Deep</h1>
     <p class="subtitle">A roguelike deckbuilder. Carry your light down eight floors of drowned
       stone, build a deck of ember and tide, and take the Ninth Lantern from its Keeper.</p>
     <button class="bigbtn" data-action="start">▶ Begin the descent</button>
     <button class="ghostbtn" data-action="howto">How to play</button>
-    <p class="subtitle" style="font-size:14px">Run seed ${seed} · keyboard: 1–9 play a card, Enter ends the turn</p>
+    <p class="subtitle" style="font-size:14px">Run seed ${seed} · keyboard: 1–9 play a card, Enter ends the turn, M mutes · drag cards onto enemies</p>
   </div>`;
 }
 
 export function howtoModal() {
-  return `<div class="modal"><div class="panel howto">
+  return `<div class="modal"><div class="panel howto" role="dialog" aria-modal="true" aria-label="How to play">
     <h2 style="color:var(--gold);font-variant:small-caps">How to play</h2>
     <ul>
       <li><b>Map:</b> pick a glowing room each floor. ⚔️ battle, 💀 elite (better loot), ❓ mystery,
@@ -83,8 +97,11 @@ export function mapScreen(run) {
     const info = NODE_INFO[n.type];
     const cls = ['node', n.type, n.done ? 'done' : '', run.currentNodeId === n.id ? 'here' : '',
                  open.has(n.id) && !n.done ? 'open' : ''].join(' ');
-    return `<button class="${cls}" style="left:${n.x}%;top:${n.y}%"
+    const state = n.done ? 'visited' : open.has(n.id) ? 'available' : 'not yet reachable';
+    return `<button type="button" class="${cls}" style="left:${n.x}%;top:${n.y}%;--deal:${n.floor * 55}ms"
       ${open.has(n.id) && !n.done ? `data-action="node" data-arg="${n.id}"` : 'disabled'}
+      ${run.currentNodeId === n.id ? 'aria-current="true"' : ''}
+      aria-label="Floor ${n.floor + 1}: ${info.label}, ${state}"
       title="${info.label}">${n.done ? '✓' : info.icon}${n.type === 'boss' ? `<small>${info.label}</small>` : ''}</button>`;
   }).join('');
   return `${topBar(run)}
@@ -112,11 +129,14 @@ export function combatScreen(run, combat) {
     const intent = intentLabel(e, combat.vuln);
     const pct = Math.max(0, Math.round((e.hp / e.maxHp) * 100));
     return `<div class="foe ${targeting ? 'targetable' : ''} ${e.justHit ? 'hit' : ''}"
-        ${targeting ? `data-action="enemy" data-arg="${e.uid}"` : ''}>
+        ${targeting ? `data-action="enemy" data-arg="${e.uid}" role="button" tabindex="0"` : ''}
+        aria-label="${esc(e.name)}, ${Math.max(0, e.hp)} of ${e.maxHp} health. Intent: ${esc(intent.text)}${targeting ? '. Activate to target with the selected card.' : ''}">
       <div class="intent ${intent.calm ? 'calm' : ''}">${intent.text}</div>
       <div class="art">${enemyArt(e.art, e.hue)}</div>
       <div class="foename">${esc(e.name)}</div>
-      <div class="foehp"><div class="fill" style="width:${pct}%"></div><span>${Math.max(0, e.hp)} / ${e.maxHp} HP</span></div>
+      <div class="foehp${pct <= 30 ? ' low' : ''}" role="progressbar" aria-label="${esc(e.name)} health"
+        aria-valuemin="0" aria-valuemax="${e.maxHp}" aria-valuenow="${Math.max(0, e.hp)}">
+        <div class="fill" style="width:${pct}%"></div><span>${Math.max(0, e.hp)} / ${e.maxHp} HP</span></div>
       <div class="chips">${statusChips(e)}</div>
     </div>`;
   }).join('');
@@ -134,7 +154,7 @@ export function combatScreen(run, combat) {
     return cardHtml(inst, {
       playable: v.cost <= combat.energy,
       selected: combat.selected === inst.uid,
-      keyHint: String(i + 1),
+      keyHint: String(i + 1), index: i,
     });
   }).join('');
   const log = combat.log.slice(-7).map((line) => `<div>${line}</div>`).join('');
@@ -142,28 +162,31 @@ export function combatScreen(run, combat) {
   <div class="arena">
     <div class="floorline"></div>
     <div class="foes">${foes}</div>
-    <div class="hero"><div class="art">${heroArt()}</div>
+    <div class="hero" aria-label="The Lantern Keeper, ${run.hp} of ${run.maxHp} health, ${combat.block} Block, ${combat.energy} energy">
+      <div class="art">${heroArt()}</div>
       <div class="heroname">The Lantern Keeper</div>
       <div class="chips">${heroChips}</div></div>
     <div class="log">${log}</div>
   </div>
   <div class="handbar">
-    <div class="energy"><div class="orb">${combat.energy}/${combat.maxEnergy}</div><small>Energy</small></div>
+    <div class="energy"><div class="orb${combat.energy === 0 ? ' spent' : ''}" role="img"
+      aria-label="${combat.energy} of ${combat.maxEnergy} energy">${combat.energy}/${combat.maxEnergy}</div><small>Energy</small></div>
     <div class="piles">
-      <button class="pile" data-action="pile" data-arg="draw">🂠 Draw pile <b>${combat.drawPile.length}</b></button>
-      <button class="pile" data-action="pile" data-arg="discard">♻️ Discard <b>${combat.discard.length}</b></button>
-      <button class="pile" data-action="pile" data-arg="exhaust">🔥 Exhaust <b>${combat.exhaust.length}</b></button>
+      <button class="pile" data-action="pile" data-arg="draw" aria-label="View draw pile">🂠 Draw pile <b>${combat.drawPile.length}</b></button>
+      <button class="pile" data-action="pile" data-arg="discard" aria-label="View discard pile">♻️ Discard <b>${combat.discard.length}</b></button>
+      <button class="pile" data-action="pile" data-arg="exhaust" aria-label="View exhausted cards">🔥 Exhaust <b>${combat.exhaust.length}</b></button>
     </div>
     <div class="hand">${hand || '<p class="subtitle">No cards in hand — end the turn.</p>'}</div>
     <div class="endturn">
-      <button class="bigbtn" data-action="endturn">End Turn ▶</button>
+      <button class="bigbtn${combat.busy ? ' busy' : ''}" data-action="endturn"
+        aria-label="End your turn (Enter)" ${combat.busy ? 'disabled' : ''}>${combat.busy ? 'Enemy turn…' : 'End Turn ▶'}</button>
       <small>Turn ${combat.turn} · Enter</small>
     </div>
   </div>`;
 }
 
 export function rewardScreen(run, reward) {
-  const cards = reward.cards.map((inst) => cardHtml(inst, { action: 'reward-card' })).join('');
+  const cards = reward.cards.map((inst, i) => cardHtml(inst, { action: 'reward-card', index: i })).join('');
   return `${topBar(run)}
   <div class="screenhead"><h2>Victory!</h2>
     <p>You gain <span class="price">🪙 ${reward.gold} gold</span>${reward.relic ? ` and the relic <b>${RELICS[reward.relic].icon} ${esc(RELICS[reward.relic].name)}</b> — ${esc(RELICS[reward.relic].text)}` : ''}.
@@ -185,7 +208,7 @@ export function restScreen(run) {
 
 export function upgradeScreen(run) {
   const cards = run.deck.filter((c) => !c.up)
-    .map((inst) => cardHtml({ ...inst, up: true }, { action: 'upgrade-card' })).join('');
+    .map((inst, i) => cardHtml({ ...inst, up: true }, { action: 'upgrade-card', index: i })).join('');
   return `${topBar(run)}
   <div class="screenhead"><h2>⚒️ Choose a card to upgrade</h2><p>Shown as it will become.</p></div>
   <div class="deckgrid">${cards || '<p class="subtitle">Every card is already upgraded.</p>'}</div>
@@ -202,7 +225,7 @@ export function eventScreen(run, event) {
 
 export function shopScreen(run, shop) {
   const cards = shop.cards.map((item) => `
-    <div style="text-align:center">${cardHtml(item.inst, { action: 'shop-card' })}
+    <div style="text-align:center">${cardHtml(item.inst, { action: 'shop-card', index: shop.cards.indexOf(item) })}
     <div class="price" style="margin-top:8px">🪙 ${item.price}</div></div>`).join('');
   const relic = shop.relic ? `<button class="choicebtn" data-action="shop-relic">
       <h3>${RELICS[shop.relic].icon} ${esc(RELICS[shop.relic].name)}</h3>${esc(RELICS[shop.relic].text)}
@@ -219,7 +242,7 @@ export function shopScreen(run, shop) {
 }
 
 export function removeScreen(run) {
-  const cards = run.deck.map((inst) => cardHtml(inst, { action: 'remove-card' })).join('');
+  const cards = run.deck.map((inst, i) => cardHtml(inst, { action: 'remove-card', index: i })).join('');
   return `${topBar(run)}
   <div class="screenhead"><h2>✂️ Remove a card</h2><p>It burns away to nothing. (🪙 50)</p></div>
   <div class="deckgrid">${cards}</div>
@@ -254,8 +277,8 @@ export function endScreen(run, won) {
 }
 
 export function deckModal(title, cards) {
-  const grid = cards.map((inst) => cardHtml(inst, { action: 'noop' })).join('');
-  return `<div class="modal"><div class="panel">
+  const grid = cards.map((inst, i) => cardHtml(inst, { action: 'noop', index: i })).join('');
+  return `<div class="modal"><div class="panel" role="dialog" aria-modal="true" aria-label="Card list">
     <h2 style="color:var(--gold);font-variant:small-caps">${esc(title)} (${cards.length})</h2>
     <div class="deckgrid">${grid || '<p class="subtitle">Empty.</p>'}</div>
     <div class="centerrow"><button class="bigbtn" data-action="close-modal">Close</button></div>

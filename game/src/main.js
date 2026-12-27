@@ -6,7 +6,7 @@ import { makeRng, pick, randInt, shuffle } from './rng.js';
 import { spawnEncounter, spawnEnemy, chooseIntent, playerHitDamage,
          applyDamageToEnemy, applyDamageToPlayer } from './combat.js';
 import * as view from './render.js';
-import { sfx, setMuted, isMuted } from './audio.js';
+import { sfx, setMuted, isMuted, setVolume, getVolume } from './audio.js';
 
 const app = document.getElementById('app');
 const fx = document.getElementById('fx');
@@ -57,6 +57,7 @@ function randomRewardCard() {
 
 /* ---------------- map nodes ---------------- */
 function enterNode(node) {
+  sfx.step();
   const run = G.run;
   node.done = true;
   run.currentNodeId = node.id;
@@ -121,17 +122,52 @@ function startPlayerTurn(first = false) {
   sfx.turn();
 }
 
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+let heroFlash = false;
+
+function burst(x, y, kind = 'gold', count = 14) {
+  if (reducedMotion()) return;
+  for (let i = 0; i < count; i++) {
+    const dot = document.createElement('span');
+    dot.className = `particle ${kind}`;
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 32 + Math.random() * 72;
+    dot.style.left = `${x}px`; dot.style.top = `${y}px`;
+    dot.style.setProperty('--dx', `${Math.cos(angle) * dist}px`);
+    dot.style.setProperty('--dy', `${Math.sin(angle) * dist - 24}px`);
+    dot.style.setProperty('--spin', `${(Math.random() - 0.5) * 320}deg`);
+    dot.style.animationDelay = `${Math.random() * 70}ms`;
+    fx.appendChild(dot);
+    setTimeout(() => dot.remove(), 950);
+  }
+}
+function shake(big = false) {
+  if (reducedMotion()) return;
+  document.body.classList.remove('shake', 'shake-big');
+  void document.body.offsetWidth;
+  document.body.classList.add(big ? 'shake-big' : 'shake');
+  setTimeout(() => document.body.classList.remove('shake', 'shake-big'), 480);
+}
+function denied(el) {
+  sfx.invalid();
+  if (el) { el.classList.remove('denied'); void el.offsetWidth; el.classList.add('denied'); }
+}
+
 function floatText(text, cls, selector) {
   const el = selector ? document.querySelector(selector) : null;
   const rect = el ? el.getBoundingClientRect()
                   : { left: innerWidth / 2, top: innerHeight / 3, width: 0, height: 0 };
+  const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 3;
   const div = document.createElement('div');
   div.className = `floatnum ${cls}`;
   div.textContent = text;
-  div.style.left = `${rect.left + rect.width / 2 + randInt(Math.random, -26, 26)}px`;
-  div.style.top = `${rect.top + rect.height / 3}px`;
+  div.style.left = `${cx + randInt(Math.random, -26, 26)}px`;
+  div.style.top = `${cy}px`;
   fx.appendChild(div);
-  setTimeout(() => div.remove(), 1100);
+  setTimeout(() => div.remove(), 1250);
+  const kind = cls === 'heal' ? 'heal' : cls === 'block' ? 'tide' : cls === 'hurt' ? 'ember' : 'gold';
+  burst(cx, cy, kind, cls === 'hurt' ? 20 : 13);
+  if (cls === 'hurt') shake(text.replace(/[^0-9]/g, '') >= 10);
 }
 
 function banner(text) {
@@ -156,7 +192,7 @@ function hurtPlayer(raw, sourceName) {
   const lost = applyDamageToPlayer(c, raw);
   run.hp -= lost;
   floatText(lost > 0 ? `-${lost}` : 'Blocked', lost > 0 ? 'hurt' : 'block', '.hero');
-  if (lost > 0) { sfx.hit(); log(`${sourceName} hits you for <b>${lost}</b>.`); }
+  if (lost > 0) { heroFlash = true; sfx.hit(); log(`${sourceName} hits you for <b>${lost}</b>.`); }
   else { sfx.block(); log(`Your Block absorbs ${sourceName}'s attack.`); }
   return lost;
 }
@@ -183,9 +219,14 @@ function clickCard(uid) {
   const card = c.hand.find((h) => h.uid === uid);
   if (!card) return;
   const v = cardView(card);
-  if (v.cost > c.energy) { banner('Not enough Energy'); return; }
+  if (v.cost > c.energy) {
+    banner('Not enough Energy');
+    denied(document.querySelector(`.hand .card[data-arg="${uid}"]`));
+    return;
+  }
   if (v.target && c.enemies.length > 1) {
     c.selected = c.selected === uid ? null : uid;
+    if (c.selected) sfx.select(); else sfx.deselect();
     render();
     return;
   }
@@ -200,6 +241,8 @@ function playCard(card, target) {
   c.hand = c.hand.filter((h) => h.uid !== card.uid);
   run.stats.cardsPlayed += 1;
   sfx.playCard();
+  if (v.type === 'Power') setTimeout(() => sfx.power(), 90);
+  else if (v.block) setTimeout(() => sfx.shield(), 90);
   log(`You play <b>${v.name}</b>.`);
 
   if (v.selfDmg) { run.hp -= v.selfDmg; floatText(`-${v.selfDmg}`, 'hurt', '.hero'); }
@@ -254,6 +297,7 @@ function endTurn() {
   for (const e of c.enemies) if (e.vuln > 0) e.vuln -= 1;
   if (c.weak > 0) c.weak -= 1;
   c.busy = true;
+  sfx.turn(); banner('Enemy turn');
   render();
   enemyPhase(0);
 }
@@ -265,6 +309,7 @@ function enemyPhase(index) {
     if (c.vuln > 0) c.vuln -= 1;
     c.busy = false;
     startPlayerTurn();
+    banner('Your turn');
     render();
     return;
   }
@@ -312,7 +357,8 @@ function enemyPhase(index) {
 function combatWon() {
   const run = G.run, c = G.combat;
   run.stats.battles += 1;
-  sfx.win();
+  sfx.win(); setTimeout(() => sfx.reward(), 350);
+  for (let i = 0; i < 4; i++) setTimeout(() => burst(innerWidth * (0.28 + i * 0.15), innerHeight * 0.34, 'gold', 22), i * 120);
   if (c.nodeType === 'boss') return gameOver(true);
   let gold = c.nodeType === 'elite' ? randInt(run.rng, 30, 45) : randInt(run.rng, 12, 22);
   if (run.relics.includes('coinPurse')) gold = Math.round(gold * 1.4);
@@ -330,7 +376,10 @@ function combatWon() {
 
 function gameOver(won) {
   G.screen = won ? 'victory' : 'death';
-  if (won) sfx.win(); else sfx.death();
+  if (won) {
+    sfx.win();
+    for (let i = 0; i < 6; i++) setTimeout(() => burst(innerWidth * (0.18 + i * 0.13), innerHeight * (0.28 + (i % 2) * 0.16), 'gold', 26), i * 130);
+  } else { sfx.lose(); shake(true); }
   render();
 }
 
@@ -382,7 +431,7 @@ function makeShop() {
 }
 
 function spend(amount) {
-  if (G.run.gold < amount) { banner('Not enough gold'); return false; }
+  if (G.run.gold < amount) { banner('Not enough gold'); sfx.invalid(); return false; }
   G.run.gold -= amount;
   sfx.coin();
   return true;
@@ -407,14 +456,26 @@ function render() {
   else if (G.screen === 'treasure') html = view.treasureScreen(run, G.treasureRelic || 'brassHeart');
   else if (G.screen === 'victory') html = view.endScreen(run, true);
   else if (G.screen === 'death') html = view.endScreen(run, false);
+  const screenChanged = render._screen !== G.screen;
+  render._screen = G.screen;
   app.innerHTML = html + G.modal;
+  if (screenChanged && !reducedMotion()) {
+    app.classList.remove('screen-enter'); void app.offsetWidth; app.classList.add('screen-enter');
+  }
+  document.body.classList.toggle('danger', !!G.run && G.run.hp > 0 && G.run.hp / G.run.maxHp <= 0.25
+    && G.screen !== 'title');
+  if (heroFlash) { document.querySelector('.hero')?.classList.add('hit'); heroFlash = false; }
+  if (G.modal && render._modal !== G.modal) {
+    app.querySelector('.modal .bigbtn, .modal button')?.focus({ preventScroll: true });
+  }
+  render._modal = G.modal;
   if (G.combat) G.combat.enemies.forEach((e) => { e.justHit = false; });
 }
 
 const actions = {
-  start() { newRun(G.seed); G.screen = 'map'; render(); },
+  start() { sfx.power(); newRun(G.seed); G.screen = 'map'; render(); },
   restart() { G.seed = Math.floor(Math.random() * 900000) + 1000; newRun(G.seed); G.screen = 'map'; render(); },
-  howto() { G.modal = view.howtoModal(); render(); },
+  howto() { sfx.click(); G.modal = view.howtoModal(); render(); },
   'close-modal'() { G.modal = ''; render(); },
   mute() { setMuted(!isMuted()); render(); },
   deck() { G.modal = view.deckModal('Your deck', G.run.deck); render(); },
@@ -438,7 +499,7 @@ const actions = {
   endturn() { endTurn(); },
   'reward-card'(arg) {
     const card = G.reward.cards.find((c) => c.uid === Number(arg));
-    if (card) { G.run.deck.push(card); banner(`${CARDS[card.id].name} added`); }
+    if (card) { G.run.deck.push(card); banner(`${CARDS[card.id].name} added`); sfx.reward(); }
     backToMap();
   },
   'skip-reward'() { backToMap(); },
@@ -446,10 +507,11 @@ const actions = {
   'rest-upgrade'() { G.screen = 'upgrade'; render(); },
   'upgrade-card'(arg) {
     const card = G.run.deck.find((c) => c.uid === Number(arg));
-    if (card) { card.up = true; banner(`${CARDS[card.id].name}+`); }
+    if (card) { card.up = true; banner(`${CARDS[card.id].name}+`); sfx.power(); }
     backToMap();
   },
   'event-choice'(arg) {
+    sfx.select();
     G.eventResult = G.event.choices[Number(arg)].apply();
     if (G.run.hp <= 0) return gameOver(false);
     G.screen = 'eventResult';
@@ -493,10 +555,102 @@ document.addEventListener('click', (event) => {
   if (el && actions[el.dataset.action]) actions[el.dataset.action](el.dataset.arg);
 });
 
+// Pointer polish: 3D tilt + shine on cards, press ring + tick on controls,
+// volume slider, and drag-a-card-onto-an-enemy play.
+document.addEventListener('pointermove', (e) => {
+  const card = e.target.closest?.('.card');
+  if (!card || reducedMotion()) return;
+  const r = card.getBoundingClientRect();
+  const px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
+  card.style.setProperty('--ry', `${(px - 0.5) * 14}deg`);
+  card.style.setProperty('--rx', `${(0.5 - py) * 11}deg`);
+  card.style.setProperty('--mx', `${px * 100}%`);
+  card.style.setProperty('--my', `${py * 100}%`);
+});
+document.addEventListener('pointerout', (e) => {
+  const card = e.target.closest?.('.card');
+  if (card && !card.contains(e.relatedTarget)) {
+    card.style.setProperty('--rx', '0deg'); card.style.setProperty('--ry', '0deg');
+  }
+});
+document.addEventListener('pointerdown', (e) => {
+  const control = e.target.closest?.('button, .foe.targetable');
+  if (!control) return;
+  if (control.disabled) { denied(control); return; }
+  sfx.press();
+  if (!reducedMotion()) {
+    const ring = document.createElement('span');
+    ring.className = 'press-ring';
+    ring.style.left = `${e.clientX}px`; ring.style.top = `${e.clientY}px`;
+    fx.appendChild(ring);
+    setTimeout(() => ring.remove(), 550);
+  }
+});
+document.addEventListener('input', (e) => {
+  if (e.target.matches?.('[data-volume]')) setVolume(Number(e.target.value) / 100);
+});
+document.addEventListener('change', (e) => {
+  if (e.target.matches?.('[data-volume]')) { sfx.click(); render(); }
+});
+let dragUid = null;
+document.addEventListener('dragstart', (e) => {
+  const el = e.target.closest?.('.hand .card[data-action="card"]');
+  const c = G.combat;
+  if (!el || !c || c.busy) return;
+  const card = c.hand.find((h) => h.uid === Number(el.dataset.arg));
+  if (!card) return;
+  if (cardView(card).cost > c.energy) { e.preventDefault(); banner('Not enough Energy'); denied(el); return; }
+  dragUid = card.uid;
+  if (cardView(card).target && c.enemies.length > 1) c.selected = card.uid; // no re-render mid-drag
+  document.body.classList.add('dragging');
+  document.querySelectorAll('.foe').forEach((f) => f.classList.add('drag-target'));
+  e.dataTransfer?.setData('text/plain', String(card.uid));
+  if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+  sfx.select();
+});
+document.addEventListener('dragover', (e) => {
+  if (dragUid == null) return;
+  const foe = e.target.closest?.('.foe');
+  if (foe) { e.preventDefault(); foe.classList.add('drag-over'); }
+  else if (e.target.closest?.('.arena, .handbar')) e.preventDefault();
+});
+document.addEventListener('dragleave', (e) => e.target.closest?.('.drag-over')?.classList.remove('drag-over'));
+document.addEventListener('drop', (e) => {
+  if (dragUid == null) return;
+  e.preventDefault();
+  const uid = dragUid; dragUid = null;
+  document.body.classList.remove('dragging');
+  const foe = e.target.closest?.('.foe');
+  const c = G.combat;
+  const card = c?.hand.find((h) => h.uid === uid);
+  if (!card) { render(); return; }
+  if (foe && cardView(card).target) {
+    const target = c.enemies.find((en) => en.uid === Number(foe.dataset.arg))
+      || c.enemies[[...document.querySelectorAll('.foe')].indexOf(foe)];
+    if (target) { playCard(card, target); return; }
+  }
+  if (!cardView(card).target) { playCard(card, c.enemies[0] || null); return; }
+  c.selected = uid; render(); // dropped nowhere useful: leave it selected
+});
+document.addEventListener('dragend', () => {
+  if (dragUid != null) { dragUid = null; document.body.classList.remove('dragging'); render(); }
+});
+
 document.addEventListener('keydown', (event) => {
+  if (event.target.closest?.('input, textarea, select')) return;
+  const key = event.key.toLowerCase();
+  if (key === 'm') { setMuted(!isMuted()); render(); return; }
+  if (key === '+' || key === '=') { setVolume(getVolume() + 0.1); render(); return; }
+  if (key === '-') { setVolume(getVolume() - 0.1); render(); return; }
+  if (event.key === 'Escape' && G.modal) { G.modal = ''; render(); return; }
+  if ((event.key === 'Enter' || event.key === ' ') && event.target.closest?.('.foe.targetable')) {
+    event.preventDefault();
+    actions.enemy(event.target.closest('.foe.targetable').dataset.arg);
+    return;
+  }
   if (G.screen !== 'combat' || !G.combat || G.combat.busy) return;
   if (event.key === 'Enter') endTurn();
-  else if (event.key === 'Escape') { G.combat.selected = null; render(); }
+  else if (event.key === 'Escape') { G.combat.selected = null; sfx.deselect(); render(); }
   else if (/^[1-9]$/.test(event.key)) {
     const card = G.combat.hand[Number(event.key) - 1];
     if (card) clickCard(card.uid);

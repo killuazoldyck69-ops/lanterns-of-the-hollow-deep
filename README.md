@@ -18,7 +18,38 @@ relics, events, a shop, synthesized sound effects, seeded runs, and full
 keyboard play (1–9 select a card, Enter ends the turn). No libraries, no
 network requests — plain HTML, CSS and ES modules under `game/`.
 
+## Screenshots
+
+| Combat | Map |
+|---|---|
+| ![Combat: enemy intents, hand and energy orb](screenshots/1-combat.jpg) | ![The branching descent map](screenshots/2-map.jpg) |
+| ![Card reward after victory](screenshots/3-reward.jpg) | ![The Keeper of the Ninth Lantern](screenshots/4-boss.jpg) |
+
+## Polish & accessibility
+
+Every interaction answers back: cards deal in staggered, tilt in 3D toward
+the pointer with a moving shine, and lift/glow on hover, focus and selection
+(rares smoulder gold); enemies idle-bob, flash and shake when hit, and glow
+as drag targets; damage, Block, Burn and healing burst into particles with
+floating numbers, heavy hits shake the arena, illegal plays shake the card
+with a low buzz, and turn banners mark the phase change. You can click **or
+drag** a card onto an enemy (or anywhere to cast a non-target card), and map
+rooms pop in floor by floor with the reachable path pulsing teal. Sound is
+layered WebAudio synthesis (oscillators plus filtered noise, slight detune
+so repeats never sound identical) through one master gain: the ♪ slider,
+`M`, and `+`/`-` control volume/mute, and both persist between visits.
+Keyboard play covers 1–9, Enter (end turn / confirm target), Esc and M;
+focus rings, ARIA labels, health/energy progressbars, dialog semantics,
+low-HP warning vignette, responsive layouts down to phone widths, and
+`prefers-reduced-motion` support (particles, shake and tilt switch off) are
+built in. Still zero libraries and zero network requests — every effect is
+hand-rolled CSS/JS/WebAudio.
+
 ## Run it
+
+On GitHub Pages the repository root plays the game directly: the polished
+root `index.html` embeds `game/index.html` full-screen (forwarding any
+`?seed=` query), with a direct link as fallback.
 
 ```sh
 node serve.ts
